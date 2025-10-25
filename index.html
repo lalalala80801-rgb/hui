@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>唐人街换汇店 · 专业版 v5</title>
+<meta name="description" content="曼谷唐人街门口 · 换汇实时展示屏 · 手动/远程双模式 · 自适应4K/1080P电视 · 大字高对比">
+<style>
+  :root{
+    --bg:#0a0f1a; --panel:#0f172a; --panel2:#0b1324; --accent:#f59e0b; --deep:#0b3b78;
+    --buy:#ef4444; --sell:#3b82f6; --text:#e5e7eb; --muted:#9ca3af; --grid:#1f2a3d;
+    --ok:#22c55e; --warn:#f97316; --bad:#ef4444;
+    --radius:18px; --shadow:0 12px 44px rgba(0,0,0,.45),0 0 0 1px rgba(20,184,166,.18) inset;
+    --fs-base:1; /* 缩放基准 */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background: radial-gradient(1200px 800px at 10% -10%, #0b1b30 10%, #0a0f1a 60%);
+    color:var(--text);
+    font-family: Inter,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,"PingFang SC","Microsoft YaHei",sans-serif;
+    user-select:none;
+  }
+  .wrap{display:grid;grid-template-rows:auto 1fr auto;min-height:100%}
+  header{
+    display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:14px 20px
+  }
+  .brand{display:flex;align-items:center;gap:14px}
+  .logo{width:56px;height:56px}
+  .shopname .cn{font-size:clamp(22px,2.2vw,30px);font-weight:900;letter-spacing:.5px}
+  .shopname .en{font-size:12px;opacity:.9}
+  .hours{color:#a7f3d0;font-weight:800}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .btn{background:#111827;color:#e5e7eb;border:1px solid #2b3648;border-radius:10px;padding:8px 12px;font-weight:600;cursor:pointer}
+  .btn:hover{background:#0f172a}
+  .btn[aria-pressed="true"]{outline:2px solid #2563eb}
+  .chip{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;border:1px dashed #2b3648;background:#0b1020}
+  .status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;background:#6b7280}
+  .status-dot.ok{background:var(--ok)} .status-dot.warn{background:var(--warn)} .status-dot.bad{background:var(--bad)}
+  .clock{text-align:right}.clock .time{font-size:26px;font-weight:800}.clock .date{font-size:13px;color:#9fb3c8}
+
+  footer{
+    display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;padding:10px 20px;border-top:1px solid #233146;color:#9fb3c8
+  }
+  .glow{color:#a7f3d0}
+  .tip-keys{opacity:.9}
+
+  /* Screens */
+  .screens{position:relative;overflow:hidden}
+  .screen{position:absolute;inset:0;opacity:0;transform:scale(1.01);transition:opacity .8s ease, transform .8s ease}
+  .screen.active{opacity:1;transform:scale(1)}
+  .hidden{display:none !important}
+
+  /* Board (screen A) */
+  .board{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid #233146;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);margin:16px 20px}
+  .thead,.row{display:grid;grid-template-columns:140px 1fr 210px 210px;align-items:center}
+  .thead{background:linear-gradient(180deg,#0e1527,#0b1120);border-bottom:1px solid #233146;position:sticky;top:0;z-index:2}
+  .thead div{padding:16px 8px;font-weight:900;letter-spacing:.4px}
+  .th-c{font-size:28px}.th-b{font-size:28px;color:var(--buy)}.th-s{font-size:28px;color:var(--sell)}
+  .tb{max-height:70vh;overflow:hidden;position:relative}
+  .page{overflow:auto;max-height:70vh;scroll-behavior:smooth}
+  .row{border-top:1px solid var(--grid);background:transparent}
+  .row.drag-over{outline:2px dashed #60a5fa;background:rgba(59,130,246,.06)}
+  .cell{padding:12px 10px;font-size:calc(26px * var(--fs-base))}
+  .flag{font-size:38px;display:inline-flex;width:72px;justify-content:center;align-items:center;margin-right:8px}
+  .code{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .code .cn{font-weight:900;color:#fca5a5}
+  .code .en{opacity:.92;font-weight:800}
+  .code .th{opacity:.92;color:#a7f3d0;font-weight:800}
+  .code .country{opacity:.72;color:#93c5fd;font-weight:800}
+  .numWrap{display:flex;justify-content:center;gap:8px;align-items:center}
+  .num{
+    min-width:160px;text-align:center;font-variant-numeric:tabular-nums lining-nums;padding:6px 10px;border-radius:8px;
+    transition:background .2s ease, box-shadow .2s ease, transform .06s ease;
+  }
+  .num.flash{background:#0b1a2e;box-shadow:0 0 0 2px #294569 inset}
+  .btn-mini{display:none}
+  .admin .btn-mini{display:inline-flex;background:#0b1a2e;border:1px solid #244161;border-radius:8px;padding:6px 8px;font-weight:800;cursor:pointer}
+  .num[contenteditable]{outline:none}
+  .num[contenteditable]:focus{background:#0b1a2e;box-shadow:0 0 0 2px #294569 inset}
+  .buy{color:var(--buy);font-weight:900}.sell{color:var(--sell);font-weight:900}
+  .handle{display:none}
+  .admin .handle{display:inline-flex;cursor:grab;font-size:18px;color:#93c5fd;margin-left:4px}
+  .page-indicator{position:absolute;right:16px;bottom:10px;color:#9fb3c8;font-weight:800;background:rgba(0,0,0,.25);padding:6px 10px;border-radius:999px;border:1px solid #223049}
+
+  /* Promo (screen B) */
+  .promo{display:grid;grid-template-rows:1fr auto 1fr;place-items:center;height:100%}
+  .promo .headline{font-size:64px;font-weight:900;letter-spacing:2px;text-align:center;line-height:1.2}
+  .promo .sub{font-size:28px;color:#cbd5e1;margin-top:12px;text-align:center}
+  .badge{display:inline-block;background:linear-gradient(135deg,#16a34a,#22c55e);color:#062; padding:10px 16px;border-radius:999px;font-weight:900;box-shadow:0 10px 22px rgba(34,197,94,.35); margin-top:16px}
+  .promo .footer{font-size:20px;color:#93c5fd;margin-top:20px}
+
+  /* Settings Drawer */
+  .drawer{position:fixed;right:16px;top:86px;width:min(420px,95vw);background:#0b1224;border:1px solid #223049;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.5);padding:14px 16px;z-index:20}
+  .drawer h3{margin:.2rem 0 .5rem;font-size:18px}
+  .drawer .rowf{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center;margin:8px 0}
+  .drawer .rowf label{color:#9fb3c8}
+  .drawer input[type="text"], .drawer input[type="password"], .drawer input[type="number"], .drawer select{
+    width:100%;background:#0b1a2e;border:1px solid #294569;color:#e5e7eb;border-radius:10px;padding:8px 10px
+  }
+  .drawer .muted{color:#93a3b8;font-size:12px}
+
+  @media (max-width:1300px){
+    .thead,.row{grid-template-columns:110px 1fr 180px 180px}
+    .cell{font-size:22px}.flag{width:58px;font-size:30px}.num{min-width:140px}
+    .promo .headline{font-size:44px}.promo .sub{font-size:22px}
+  }
+  /* 打印样式：仅表格 */
+  @media print{
+    body{background:#fff;color:#000}
+    header .controls, .promo, footer{display:none !important}
+    .board{box-shadow:none;border:0}
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="root">
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="品牌LOGO">
+        <defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#0b3b78"/><stop offset="1" stop-color="#122a4a"/></linearGradient></defs>
+        <rect x="0" y="0" width="120" height="120" rx="24" fill="url(#g)"/>
+        <circle cx="34" cy="40" r="16" fill="#f59e0b"/><path d="M18 84 L46 62 L70 78 L102 48" stroke="#22c55e" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <text x="60" y="48" text-anchor="middle" font-size="26" fill="#f59e0b" font-weight="800">¥</text>
+      </svg>
+      <div class="shopname">
+        <div class="cn" id="shopCN">唐人街换汇店 · 曼谷</div>
+        <div class="en" id="shopEN">Chinatown Exchange · Bangkok</div>
+        <div class="hours" id="hoursText">营业时间：24 小时</div>
+      </div>
+    </div>
+
+    <div class="controls" id="controls">
+      <button class="btn" id="btn-full">全屏</button>
+      <button class="btn" id="btn-font-up">字体 +</button>
+      <button class="btn" id="btn-font-down">字体 −</button>
+      <button class="btn" id="btn-save">保存</button>
+      <button class="btn" id="btn-load">读取</button>
+      <button class="btn" id="btn-reset">默认</button>
+      <button class="btn" id="btn-csv">导出CSV</button>
+      <label class="chip" title="隐藏/显示控制区">
+        <input type="checkbox" id="toggleHide" style="accent-color:#22c55e;">
+        <span>隐藏控制</span>
+      </label>
+      <button class="btn" id="btn-settings">⚙️ 设置</button>
+      <span class="chip"><span class="status-dot" id="netDot"></span><span id="netText">离线/本地编辑</span></span>
+      <button class="btn" id="btn-lock" aria-pressed="true">🔒 已锁定</button>
+    </div>
+
+    <div class="clock">
+      <div class="time" id="time">--:--:--</div>
+      <div class="date" id="date">—</div>
+    </div>
+  </header>
+
+  <div class="screens" id="screens">
+    <!-- Screen A: Board -->
+    <section class="screen active" id="screenA">
+      <div class="board" id="board">
+        <div class="thead">
+          <div class="cell"></div>
+          <div class="cell th-c">Currency 货币 · สกุลเงิน</div>
+          <div class="cell th-b">BUY 买入</div>
+          <div class="cell th-s">SELL 卖出</div>
+        </div>
+        <div class="tb">
+          <div class="page" id="page"></div>
+          <div class="page-indicator" id="pageIndicator">第 1 / 1 页</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen B: Promo -->
+    <section class="screen" id="screenB">
+      <div class="promo">
+        <div></div>
+        <div style="text-align:center">
+          <div class="headline" id="promoHead">唐人街换汇店</div>
+          <div class="sub" id="promoSub">安全 · 快捷 · 诚信服务</div>
+          <div class="badge">Welcome to Chinatown Exchange</div>
+          <div class="footer" id="promoFoot">支持多币种兑换 · 微信/支付宝/银联</div>
+        </div>
+        <div></div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <div class="tip-keys">提示：🔒锁定状态无法编辑。按 <b>E</b> 键切换编辑模式；<b>Enter</b> 保存；<b>Esc</b> 取消；<b>F</b> 全屏。</div>
+    <div class="glow">上次修改：<span id="updated">—</span></div>
+    <div style="text-align:right">汇率仅供参考，成交以柜台报价为准。</div>
+  </footer>
+</div>
+
+<!-- 折叠设置抽屉 -->
+<div class="drawer hidden" id="drawer">
+  <h3>显示</h3>
+  <div class="rowf">
+    <label>轮播间隔</label>
+    <select id="intervalSel">
+      <option value="10000" selected>10 秒（屏幕切换）</option>
+      <option value="15000">15 秒</option>
+      <option value="30000">30 秒</option>
+    </select>
+    <button class="btn" id="btn-next-screen">下一屏</button>
+  </div>
+  <div class="rowf">
+    <label>表格分页</label>
+    <select id="pageDurSel">
+      <option value="8000">8 秒（表格翻页）</option>
+      <option value="12000" selected>12 秒</option>
+      <option value="20000">20 秒</option>
+    </select>
+    <select id="rowsSel">
+      <option value="auto" selected>每页行数：自动</option>
+      <option value="6">6 行</option>
+      <option value="8">8 行</option>
+      <option value="10">10 行</option>
+      <option value="12">12 行</option>
+    </select>
+    <button class="btn" id="btn-recalc">重新计算</button>
+  </div>
+
+  <h3>门店信息</h3>
+  <div class="rowf">
+    <label>店名（中文）</label>
+    <input type="text" id="inpShopCN" placeholder="唐人街换汇店 · 曼谷">
+    <button class="btn" id="btnShopSave">保存</button>
+  </div>
+  <div class="rowf">
+    <label>店名（英文）</label>
+    <input type="text" id="inpShopEN" placeholder="Chinatown Exchange · Bangkok">
+    <span class="muted">显示于Logo旁</span>
+  </div>
+  <div class="rowf">
+    <label>营业时间</label>
+    <select id="hoursSel">
+      <option value="24h" selected>24 小时</option>
+      <option value="10-23">10:00 — 23:00</option>
+    </select>
+    <button class="btn" id="btn-hours">应用</button>
+  </div>
+
+  <h3>编辑/安全</h3>
+  <div class="rowf">
+    <label>编辑锁</label>
+    <button class="btn" id="btn-lock2">切换锁定</button>
+    <button class="btn" id="btn-pin">设置PIN</button>
+  </div>
+  <div class="rowf">
+    <label>排序</label>
+    <select id="sortSel">
+      <option value="custom" selected>自定义（可拖动）</option>
+      <option value="code">按代码（A→Z）</option>
+      <option value="cn">按中文名（A→Z）</option>
+    </select>
+    <button class="btn" id="btn-reset-order">恢复默认顺序</button>
+  </div>
+
+  <h3>数据源（可选）</h3>
+  <div class="rowf">
+    <label>模式</label>
+    <select id="modeSel">
+      <option value="local" selected>本地手动编辑</option>
+      <option value="json">远程 JSON 地址</option>
+    </select>
+    <span class="muted">JSON需支持CORS</span>
+  </div>
+  <div class="rowf">
+    <label>JSON 地址</label>
+    <input type="text" id="inpUrl" placeholder="https://example.com/rates.json">
+    <button class="btn" id="btn-test">测试拉取</button>
+  </div>
+  <div class="rowf">
+    <label>轮询频率(秒)</label>
+    <input type="number" id="inpInterval" min="3" step="1" value="10">
+    <button class="btn" id="btn-apply-ds">应用数据源</button>
+  </div>
+  <div class="muted">JSON格式示例：<code>[{"en":"USD","buy":32.71,"sell":32.74}, {"en":"CNY","buy":4.61,"sell":4.65}]</code> 或 <code>{"USD":{"buy":32.71,"sell":32.74}, ...}</code></div>
+
+  <h3>导入/导出</h3>
+  <div class="rowf">
+    <label>CSV 导入</label>
+    <input type="file" id="csvFile" accept=".csv">
+    <button class="btn" id="btn-import">导入</button>
+  </div>
+</div>
+
+<script>
+  /********************
+   * 数据与默认值
+   ********************/
+  const STORE_KEY = 'exchange-pro-v5';
+  const HOURS_KEY = 'exchange-pro-hours-v5';
+  const PIN_KEY   = 'exchange-pro-pin-v5';
+  const ORDER_KEY = 'exchange-pro-order-v5';
+  const DS_KEY    = 'exchange-pro-ds-v5';
+
+  const CURRENCIES = [
+    {flag:'🇺🇸', cn:'美元', th:'ดอลลาร์สหรัฐ', en:'USD', country:'United States', buy:32.70, sell:32.73},
+    {flag:'🇪🇺', cn:'欧元', th:'ยูโร', en:'EUR', country:'European Union', buy:37.91, sell:38.05},
+    {flag:'🇨🇦', cn:'加元', th:'ดอลลาร์แคนาดา', en:'CAD', country:'Canada', buy:23.25, sell:23.45},
+    {flag:'🇨🇳', cn:'人民币', th:'หยวนจีน', en:'CNY', country:'China', buy:4.61, sell:4.65},
+    {flag:'🇬🇧', cn:'英镑', th:'ปอนด์อังกฤษ', en:'GBP', country:'United Kingdom', buy:43.51, sell:43.65},
+    {flag:'🇲🇾', cn:'马币', th:'ริงกิตมาเลเซีย', en:'MYR', country:'Malaysia', buy:7.72, sell:7.76},
+    {flag:'🇸🇬', cn:'新元', th:'ดอลลาร์สิงคโปร์', en:'SGD', country:'Singapore', buy:27.30, sell:27.55},
+    {flag:'🇹🇭', cn:'泰铢', th:'บาทไทย', en:'THB', country:'Thailand', buy:1.00, sell:1.00},
+    {flag:'🇭🇰', cn:'港币', th:'ดอลลาร์ฮ่องกง', en:'HKD', country:'Hong Kong', buy:4.21, sell:4.22},
+    {flag:'🇦🇺', cn:'澳元', th:'ดอลลาร์ออสเตรเลีย', en:'AUD', country:'Australia', buy:21.13, sell:21.30},
+  ];
+  const DEFAULTS = JSON.parse(JSON.stringify(CURRENCIES));
+  let ORDER = CURRENCIES.map((_,i)=>i); // 自定义顺序（索引）
+
+  /********************
+   * DOM 引用
+   ********************/
+  const pageEl = document.getElementById('page');
+  const pageIndicator = document.getElementById('pageIndicator');
+  const tbodyHeightMax = 0; // 占位
+  const root = document.getElementById('root');
+
+  /********************
+   * 工具函数
+   ********************/
+  function sanitizeNumber(str){
+    const n = parseFloat(String(str).replace(/[^0-9.\-]/g,''));
+    if(isNaN(n)) return null;
+    return Math.max(0, n);
+  }
+  function fmt(n){ return (+n).toFixed(2); }
+  function nowStr(){ return new Date().toLocaleString(); }
+  function saveToLS(key, obj){ localStorage.setItem(key, JSON.stringify(obj)); }
+  function loadFromLS(key, fallback=null){ try{ const raw=localStorage.getItem(key); return raw?JSON.parse(raw):fallback; }catch(e){ return fallback; } }
+  function flash(el){ el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'), 600); }
+  function byId(id){ return document.getElementById(id); }
+
+  /********************
+   * 锁定与编辑模式
+   ********************/
+  let locked = true;
+  function setLocked(v){
+    locked = v;
+    document.body.classList.toggle('admin', !locked);
+    const b1 = byId('btn-lock'); const b2 = byId('btn-lock2');
+    [b1,b2].forEach(b=>{
+      if(!b) return;
+      b.textContent = v ? '🔒 已锁定' : '🔓 编辑中';
+      b.setAttribute('aria-pressed', String(!v));
+    });
+    renderPage(); // 切换可编辑态
+  }
+  function promptUnlock(){
+    const pin = loadFromLS(PIN_KEY, '8888');
+    const inPin = prompt('输入编辑PIN（默认：8888）');
+    if(inPin === null) return;
+    if(inPin === pin){ setLocked(false); } else { alert('PIN不正确'); }
+  }
+
+  /********************
+   * 渲染（分页）
+   ********************/
+  let rowsPerPage = 'auto';
+  let pageIndex = 0;
+  let pages = 1;
+
+  function effectiveOrder(){
+    // sortSel 选择
+    const mode = byId('sortSel')?.value || 'custom';
+    let indices = [...ORDER];
+    if(mode==='code'){
+      indices.sort((a,b)=>CURRENCIES[a].en.localeCompare(CURRENCIES[b].en));
+    }else if(mode==='cn'){
+      indices.sort((a,b)=>CURRENCIES[a].cn.localeCompare(CURRENCIES[b].cn));
+    }
+    return indices;
+  }
+
+  function measureRowsPerPage(){
+    const selVal = byId('rowsSel')?.value || 'auto';
+    if(selVal !== 'auto'){ return parseInt(selVal,10); }
+    // 尝试根据容器高度自动计算
+    // 先临时渲染一页全部，测量首行高度
+    pageEl.innerHTML = '';
+    const tmp = document.createElement('div');
+    tmp.className='row';
+    tmp.innerHTML = '<div class="cell"><span class="flag">🇹🇭</span></div><div class="cell code"><span class="cn">示例</span><span class="en">THB</span><span class="th">บาทไทย</span><span class="country">· Thailand</span></div><div class="cell"><div class="numWrap"><div class="num buy">1.00</div></div></div><div class="cell"><div class="numWrap"><div class="num sell">1.00</div></div></div>';
+    pageEl.appendChild(tmp);
+    const hRow = tmp.getBoundingClientRect().height || 56;
+    const tb = pageEl.parentElement; // .tb
+    const hMax = (tb.getBoundingClientRect().height||600) - 8;
+    const n = Math.max(1, Math.floor(hMax / hRow) - 1); // 预留一点
+    pageEl.innerHTML = '';
+    return n;
+  }
+
+  function buildRow(idx){
+    const r = CURRENCIES[idx];
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('data-idx', idx);
+    row.draggable = !locked; // 可拖动
+    row.innerHTML = `
+      <div class="cell"><span class="flag">${r.flag}</span><span class="handle" title="拖动排序">☰</span></div>
+      <div class="cell code"><span class="cn">${r.cn}</span><span class="en">${r.en}</span><span class="th">${r.th}</span><span class="country">· ${r.country}</span></div>
+      <div class="cell">
+        <div class="numWrap">
+          <button class="btn-mini" data-step="buy" data-delta="-0.05">−0.05</button>
+          <button class="btn-mini" data-step="buy" data-delta="-0.01">−0.01</button>
+          <div class="num buy" ${locked?'':'contenteditable'} data-key="buy">${fmt(r.buy)}</div>
+          <button class="btn-mini" data-step="buy" data-delta="+0.01">+0.01</button>
+          <button class="btn-mini" data-step="buy" data-delta="+0.05">+0.05</button>
+        </div>
+      </div>
+      <div class="cell">
+        <div class="numWrap">
+          <button class="btn-mini" data-step="sell" data-delta="-0.05">−0.05</button>
+          <button class="btn-mini" data-step="sell" data-delta="-0.01">−0.01</button>
+          <div class="num sell" ${locked?'':'contenteditable'} data-key="sell">${fmt(r.sell)}</div>
+          <button class="btn-mini" data-step="sell" data-delta="+0.01">+0.01</button>
+          <button class="btn-mini" data-step="sell" data-delta="+0.05">+0.05</button>
+        </div>
+      </div>
+    `;
+    // 编辑事件
+    row.querySelectorAll('.num').forEach(cell=>{
+      cell.addEventListener('blur', ()=>applyCell(idx, cell));
+      cell.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter'){ e.preventDefault(); cell.blur(); }
+        if(e.key==='Escape'){ e.preventDefault(); cancelCell(idx, cell); }
+      });
+    });
+    // 微调按钮
+    row.querySelectorAll('.btn-mini').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        if(locked) return;
+        const key = btn.getAttribute('data-step');
+        const delta = parseFloat(btn.getAttribute('data-delta'));
+        CURRENCIES[idx][key] = Math.max(0, +(CURRENCIES[idx][key] + delta).toFixed(2));
+        renderPage(); markUpdated();
+      });
+    });
+    // 拖拽排序
+    row.addEventListener('dragstart', e=>{
+      if(locked) return e.preventDefault();
+      e.dataTransfer.setData('text/plain', idx);
+      e.dataTransfer.dropEffect='move';
+    });
+    row.addEventListener('dragover', e=>{
+      if(locked) return;
+      e.preventDefault();
+      row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', ()=>row.classList.remove('drag-over'));
+    row.addEventListener('drop', e=>{
+      if(locked) return;
+      e.preventDefault();
+      row.classList.remove('drag-over');
+      const fromIdx = +e.dataTransfer.getData('text/plain');
+      const toIdx = idx;
+      // 在 ORDER 队列中移动 fromIdx 对应元素到 toIdx 对应元素前
+      const list = effectiveOrder();
+      const curPosFrom = list.indexOf(fromIdx);
+      const curPosTo   = list.indexOf(toIdx);
+      if(curPosFrom<0 || curPosTo<0) return;
+      // 将 ORDER 改为新的顺序（只适用于 custom 模式）
+      const mode = byId('sortSel')?.value || 'custom';
+      if(mode!=='custom'){ alert('请先切换为“自定义”排序'); return; }
+      // 基于 ORDER 原数组进行移动
+      const arr = [...ORDER];
+      const realFrom = arr.indexOf(fromIdx);
+      const realTo   = arr.indexOf(toIdx);
+      arr.splice(realFrom, 1);
+      arr.splice(realTo, 0, fromIdx);
+      ORDER = arr;
+      saveToLS(ORDER_KEY, ORDER);
+      renderPage();
+    });
+    return row;
+  }
+
+  function renderPage(){
+    pageEl.innerHTML = '';
+    document.documentElement.style.setProperty('--fs-base', String(baseScale));
+    const order = effectiveOrder();
+    const npp = (rowsPerPage==='auto') ? measureRowsPerPage() : rowsPerPage;
+    pages = Math.max(1, Math.ceil(order.length / npp));
+    pageIndex = Math.min(pageIndex, pages-1);
+    const start = pageIndex * npp;
+    const end = Math.min(order.length, start + npp);
+    for(let i=start;i<end;i++){
+      const idx = order[i];
+      pageEl.appendChild(buildRow(idx));
+    }
+    pageIndicator.textContent = `第 ${pages===0?0:(pageIndex+1)} / ${pages} 页`;
+  }
+
+  function applyCell(idx, cell){
+    const key = cell.getAttribute('data-key');
+    const v = sanitizeNumber(cell.textContent);
+    if(v===null){ cell.textContent = fmt(CURRENCIES[idx][key]); return; }
+    const old = CURRENCIES[idx][key];
+    CURRENCIES[idx][key] = v;
+    cell.textContent = fmt(v);
+    if(v!==old) flash(cell);
+    markUpdated();
+  }
+  function cancelCell(idx, cell){
+    const key = cell.getAttribute('data-key');
+    cell.textContent = fmt(CURRENCIES[idx][key]);
+  }
+
+  /********************
+   * 存储/恢复/导出
+   ********************/
+  function markUpdated(){ byId('updated').textContent = nowStr(); saveToLS(STORE_KEY, CURRENCIES); }
+  function loadSaved(){
+    const arr = loadFromLS(STORE_KEY, null);
+    if(!arr) return false;
+    if(Array.isArray(arr) && arr.length === CURRENCIES.length){
+      for(let i=0;i<arr.length;i++){
+        CURRENCIES[i].buy = +arr[i].buy || CURRENCIES[i].buy;
+        CURRENCIES[i].sell= +arr[i].sell|| CURRENCIES[i].sell;
+      }
+      return true;
+    }
+    return false;
+  }
+  function saveNow(){ saveToLS(STORE_KEY, CURRENCIES); markUpdated(); alert('已保存到本机。'); }
+  function resetDefaults(){
+    for(let i=0;i<CURRENCIES.length;i++){
+      CURRENCIES[i].buy=DEFAULTS[i].buy; CURRENCIES[i].sell=DEFAULTS[i].sell;
+    }
+    ORDER = CURRENCIES.map((_,i)=>i);
+    saveToLS(ORDER_KEY, ORDER);
+    renderPage(); markUpdated();
+  }
+  function exportCSV(){
+    const rows=[['CurrencyCN','Code','CountryEN','BUY','SELL']];
+    for(const r of CURRENCIES){
+      rows.push([r.cn,r.en,r.country,fmt(r.buy),fmt(r.sell)]);
+    }
+    const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\\r\\n');
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='rates.csv'; a.click(); URL.revokeObjectURL(url);
+  }
+  function importCSV(file){
+    return new Promise((resolve,reject)=>{
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        try{
+          const lines = reader.result.split(/\\r?\\n/).filter(Boolean);
+          // 跳过表头
+          for(let i=1;i<lines.length;i++){
+            const cols = lines[i].split(',').map(s=>s.replace(/^"|"$/g,'').replace(/""/g,'"'));
+            const [cn, code, country, buy, sell] = cols;
+            const idx = CURRENCIES.findIndex(x=>x.en===code || x.cn===cn);
+            if(idx>=0){
+              CURRENCIES[idx].buy = +buy || CURRENCIES[idx].buy;
+              CURRENCIES[idx].sell= +sell|| CURRENCIES[idx].sell;
+            }
+          }
+          resolve(true);
+        }catch(e){ reject(e); }
+      };
+      reader.onerror = reject;
+      reader.readAsText(file, 'utf-8');
+    });
+  }
+
+  /********************
+   * 屏幕轮播 / 分页定时
+   ********************/
+  let screenIdx=0; const screens=[byId('screenA'), byId('screenB')];
+  let screenTimer=null, pageTimer=null;
+  function showScreen(i){ screens.forEach((s,k)=>s.classList.toggle('active',i===k)); screenIdx=i; }
+  function startScreenTimer(){
+    const dur=+byId('intervalSel').value||10000;
+    if(screenTimer) clearInterval(screenTimer);
+    screenTimer=setInterval(()=>{ showScreen((screenIdx+1)%screens.length); }, dur);
+  }
+  function startPageTimer(){
+    const dur=+byId('pageDurSel').value||12000;
+    if(pageTimer) clearInterval(pageTimer);
+    pageTimer=setInterval(()=>{ pageIndex=(pageIndex+1)%pages; renderPage(); }, dur);
+  }
+
+  /********************
+   * 数据源（远程）
+   ********************/
+  let dsHandle=null;
+  function setNetStatus(state, msg){
+    const dot = byId('netDot'), txt=byId('netText');
+    dot.className = 'status-dot ' + (state==='ok'?'ok':state==='warn'?'warn':state==='bad');
+    txt.textContent = msg;
+  }
+  function tryApplyRemote(data){
+    // 支持两种格式：数组/字典
+    let changed=false;
+    if(Array.isArray(data)){
+      data.forEach(item=>{
+        const idx=CURRENCIES.findIndex(x=>x.en===item.en || x.cn===item.cn);
+        if(idx>=0){
+          if(typeof item.buy==='number'){ CURRENCIES[idx].buy = item.buy; changed=true; }
+          if(typeof item.sell==='number'){ CURRENCIES[idx].sell = item.sell; changed=true; }
+        }
+      });
+    }else if(data && typeof data==='object'){
+      Object.keys(data).forEach(code=>{
+        const idx=CURRENCIES.findIndex(x=>x.en===code);
+        if(idx>=0){
+          const item = data[code];
+          if(item && typeof item.buy==='number'){ CURRENCIES[idx].buy = item.buy; changed=true; }
+          if(item && typeof item.sell==='number'){ CURRENCIES[idx].sell = item.sell; changed=true; }
+        }
+      });
+    }
+    if(changed){ renderPage(); markUpdated(); }
+    return changed;
+  }
+  function startDataSource(){
+    const ds = loadFromLS(DS_KEY, {mode:'local', url:'', interval:10});
+    // 状态提示
+    if(ds.mode==='local' || !ds.url){
+      setNetStatus('warn','离线/本地编辑');
+      if(dsHandle){ clearInterval(dsHandle); dsHandle=null; }
+      return;
+    }
+    if(dsHandle){ clearInterval(dsHandle); dsHandle=null; }
+    setNetStatus('warn','连接中…');
+    const poll = async ()=>{
+      try{
+        const res = await fetch(ds.url, {cache:'no-cache'});
+        if(!res.ok) throw new Error(res.status+'');
+        const json = await res.json();
+        const ok = tryApplyRemote(json);
+        setNetStatus('ok','远程JSON · 正常');
+      }catch(err){
+        setNetStatus('bad','远程JSON · 失败');
+      }
+    };
+    poll();
+    dsHandle = setInterval(poll, Math.max(3000, (ds.interval||10)*1000));
+  }
+
+  /********************
+   * 其它UI行为
+   ********************/
+  let baseScale=1;
+  function applyScale(){ document.documentElement.style.setProperty('--fs-base', String(baseScale)); renderPage(); }
+  byId('btn-font-up').onclick=()=>{ baseScale=Math.min(2.2, baseScale+0.05); applyScale(); };
+  byId('btn-font-down').onclick=()=>{ baseScale=Math.max(0.6, baseScale-0.05); applyScale(); };
+
+  byId('btn-full').onclick=()=>{ if(!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); };
+
+  // 顶部按钮
+  byId('btn-save').onclick=saveNow;
+  byId('btn-load').onclick=()=>{ if(loadSaved()){ renderPage(); } else alert('未发现保存记录。'); };
+  byId('btn-reset').onclick=resetDefaults;
+  byId('btn-csv').onclick=exportCSV;
+
+  // 锁定
+  byId('btn-lock').onclick=()=> locked?promptUnlock():setLocked(true);
+  byId('btn-lock2').onclick=()=> locked?promptUnlock():setLocked(true);
+  byId('btn-pin').onclick=()=>{
+    const old = loadFromLS(PIN_KEY, '8888');
+    const np = prompt('设置新的PIN（当前：'+old+'）', old);
+    if(np && np.length>=4){ saveToLS(PIN_KEY, np); alert('PIN 已更新'); }
+  };
+
+  // 设置抽屉
+  const drawer = byId('drawer');
+  byId('btn-settings').onclick=()=> drawer.classList.toggle('hidden');
+  byId('btn-next-screen').onclick=()=> showScreen((screenIdx+1)%screens.length);
+  byId('btn-recalc').onclick=()=>{ pageIndex=0; renderPage(); };
+  byId('intervalSel').onchange=startScreenTimer;
+  byId('pageDurSel').onchange=startPageTimer;
+  byId('rowsSel').onchange=()=>{ rowsPerPage = (byId('rowsSel').value==='auto')?'auto':parseInt(byId('rowsSel').value,10); pageIndex=0; renderPage(); };
+
+  // 门店信息
+  function updateHoursDisplay(){ const v=loadFromLS(HOURS_KEY,'24h'); byId('hoursText').textContent=(v==='24h')?'营业时间：24 小时':'营业时间：10:00 — 23:00'; }
+  byId('btn-hours').onclick=()=>{ const v=byId('hoursSel').value; saveToLS(HOURS_KEY, v); updateHoursDisplay(); };
+  byId('inpShopCN').value = byId('shopCN').textContent;
+  byId('inpShopEN').value = byId('shopEN').textContent;
+  byId('btnShopSave').onclick=()=>{
+    byId('shopCN').textContent = byId('inpShopCN').value.trim() || '唐人街换汇店 · 曼谷';
+    byId('shopEN').textContent = byId('inpShopEN').value.trim() || 'Chinatown Exchange · Bangkok';
+    alert('店招已更新（仅本机保存）');
+  };
+
+  // 数据源设置
+  function getDsFromUI(){
+    const mode = byId('modeSel').value;
+    const url  = byId('inpUrl').value.trim();
+    const interval = Math.max(3, parseInt(byId('inpInterval').value||'10',10));
+    return {mode, url, interval};
+  }
+  function applyDsFromUI(){
+    const ds = getDsFromUI();
+    saveToLS(DS_KEY, ds);
+    startDataSource();
+  }
+  byId('btn-apply-ds').onclick=applyDsFromUI;
+  byId('btn-test').onclick=async ()=>{
+    const {url} = getDsFromUI();
+    if(!url){ alert('请输入JSON地址'); return; }
+    try{
+      const res = await fetch(url, {cache:'no-cache'}); const j=await res.json();
+      alert('拉取成功！将尝试应用示例数据。'); tryApplyRemote(j); renderPage();
+    }catch(e){ alert('拉取失败：' + e); }
+  };
+
+  // CSV 导入
+  byId('btn-import').onclick=async ()=>{
+    const f=byId('csvFile').files?.[0];
+    if(!f) return alert('请选择CSV文件');
+    try{ await importCSV(f); markUpdated(); renderPage(); alert('导入完成'); }
+    catch(e){ alert('导入失败：' + e.message); }
+  };
+
+  // 隐藏控制
+  byId('toggleHide').onchange=(e)=>{ byId('controls').style.display = e.target.checked ? 'none' : 'flex'; };
+
+  // 时钟
+  function tick(){
+    const now=new Date();
+    byId('time').textContent = now.toLocaleTimeString();
+    byId('date').textContent = now.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+    requestAnimationFrame(()=>setTimeout(tick,1000));
+  } tick();
+
+  // 键盘快捷键
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='F' || e.key==='f'){ byId('btn-full').click(); }
+    if(e.key==='E' || e.key==='e'){ locked?promptUnlock():setLocked(true); }
+    if(e.key==='ArrowRight'){ byId('btn-next-screen').click(); }
+  });
+
+  // 初始化：顺序/数据/状态
+  (function init(){
+    // 还原顺序
+    ORDER = loadFromLS(ORDER_KEY, ORDER);
+    // 还原汇率
+    loadSaved();
+    // 还原小时
+    updateHoursDisplay();
+    // 还原数据源
+    const ds = loadFromLS(DS_KEY, {mode:'local', url:'', interval:10});
+    byId('modeSel').value = ds.mode;
+    byId('inpUrl').value = ds.url || '';
+    byId('inpInterval').value = ds.interval || 10;
+    startDataSource();
+
+    // 渲染
+    renderPage();
+    markUpdated();
+    setLocked(true);
+
+    // 启动计时
+    startScreenTimer();
+    startPageTimer();
+
+    // 自适应重算
+    window.addEventListener('resize', ()=>{ renderPage(); });
+  })();
+</script>
+</body>
+</html>
